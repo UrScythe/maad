@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { products, Product } from "@/data/products";
-import { X, ArrowRight, MessageSquare, ChevronLeft, ChevronRight } from "lucide-react";
+import { products as staticProducts, Product } from "@/data/products";
+import { X, ArrowRight, ArrowUpRight, MessageSquare, ChevronLeft, ChevronRight } from "lucide-react";
 
 function getDiscountLabel(product: Product): string | null {
   if (product.discount) return product.discount;
@@ -23,12 +23,203 @@ function getDiscountLabel(product: Product): string | null {
   return pct > 0 && pct < 100 ? `-${pct}%` : "Oferta";
 }
 
+interface ProductCardProps {
+  product: Product;
+  index: number;
+  onClick: () => void;
+}
+
+function ProductCard({ product, index, onClick }: ProductCardProps) {
+  const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
+  const [orientation, setOrientation] = useState<"vertical" | "horizontal" | "square">("square");
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && product?.image) {
+      const img = new Image();
+      img.src = product.image;
+      img.onload = () => {
+        const ratio = img.naturalWidth / img.naturalHeight;
+        if (ratio < 0.88) setOrientation("vertical");
+        else if (ratio > 1.15) setOrientation("horizontal");
+        else setOrientation("square");
+      };
+    }
+  }, [product?.image]);
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    setMousePos({
+      x: e.clientX - rect.left,
+      y: e.clientY - rect.top,
+    });
+  };
+
+  const handleImageLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
+    const { naturalWidth, naturalHeight } = e.currentTarget;
+    if (naturalWidth && naturalHeight) {
+      const ratio = naturalWidth / naturalHeight;
+      if (ratio < 0.88) setOrientation("vertical");
+      else if (ratio > 1.15) setOrientation("horizontal");
+      else setOrientation("square");
+    }
+  };
+
+  const discountLabel = getDiscountLabel(product);
+  const specCode = String(index + 1).padStart(2, "0");
+
+  return (
+    <motion.div
+      layout
+      initial={{ opacity: 0, y: 20 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.05 }}
+      exit={{ opacity: 0, scale: 0.95 }}
+      whileHover={{ y: -8 }}
+      whileTap={{ scale: 0.985 }}
+      transition={{
+        duration: 0.45,
+        delay: (index % 3) * 0.05,
+        ease: [0.16, 1, 0.3, 1],
+      }}
+      onClick={onClick}
+      onMouseMove={handleMouseMove}
+      className="group relative bg-[#090909] border border-neutral-900 rounded-3xl overflow-hidden cursor-pointer hover:border-neutral-700/80 hover:shadow-[0_20px_50px_rgba(0,0,0,0.8)] transition-colors duration-300 flex flex-col"
+    >
+      {/* Dynamic Cursor Spotlight Effect (Estilo Insideebb / High-End) */}
+      <div
+        className="pointer-events-none absolute -inset-px rounded-3xl opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10"
+        style={{
+          background: `radial-gradient(350px circle at ${mousePos.x}px ${mousePos.y}px, rgba(255, 128, 0, 0.12), transparent 70%)`,
+        }}
+      />
+      {/* Subtle Border Glow Highlight */}
+      <div
+        className="pointer-events-none absolute -inset-px rounded-3xl opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10"
+        style={{
+          border: "1px solid rgba(255, 128, 0, 0.3)",
+        }}
+      />
+
+      {/* Image Area - Adaptable Automático */}
+      <div
+        className={`relative w-full bg-[#0c0c0c] flex items-center justify-center p-6 overflow-hidden rounded-t-3xl border-b border-neutral-900/80 transition-all duration-500 ease-out ${
+          orientation === "vertical"
+            ? "aspect-[3/4]"
+            : orientation === "horizontal"
+            ? "aspect-[16/10]"
+            : "aspect-square"
+        }`}
+      >
+        {/* Ambient blurred backdrop of image so vertical photos look natural */}
+        <img
+          src={product.image}
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 w-full h-full object-cover blur-2xl opacity-25 scale-125 pointer-events-none group-hover:opacity-40 transition-opacity duration-500"
+        />
+        <div className="absolute inset-0 bg-radial-at-c from-transparent via-black/20 to-black/70 pointer-events-none" />
+
+        {/* Top Badges: Tech Code & Status */}
+        <div className="absolute top-4 left-4 right-4 flex items-center justify-between z-20 pointer-events-none">
+          {product.soon ? (
+            <span className="inline-flex items-center bg-white text-black text-[11px] font-bold px-3 py-1 rounded-full uppercase tracking-wider shadow-sm">
+              <span className="w-1.5 h-1.5 rounded-full bg-neutral-900 mr-1.5 animate-pulse" />
+              Próximamente
+            </span>
+          ) : discountLabel ? (
+            <span className="inline-flex items-center bg-[#FF8000] text-black text-[11px] font-bold px-3 py-1 rounded-full uppercase tracking-wider shadow-[0_0_12px_rgba(255,128,0,0.4)]">
+              <span className="w-1.5 h-1.5 rounded-full bg-black mr-1.5" />
+              {discountLabel}
+            </span>
+          ) : (
+            <span className="text-[10px] font-mono tracking-widest text-neutral-400 uppercase bg-black/60 backdrop-blur-md border border-neutral-800 px-2.5 py-0.5 rounded-full">
+              MAAD • {product.category}
+            </span>
+          )}
+
+          <span className="font-mono text-[10px] tracking-wider text-neutral-400 uppercase bg-black/60 backdrop-blur-md border border-neutral-800 px-2.5 py-0.5 rounded-full">
+            // {specCode}
+          </span>
+        </div>
+
+        {/* Product Image with smooth kinetic zoom and lift */}
+        <img
+          src={product.image}
+          alt={product.name}
+          onLoad={handleImageLoad}
+          className="w-full h-full object-contain group-hover:scale-108 group-hover:-translate-y-2 transition-all duration-700 ease-[0.16,1,0.3,1] drop-shadow-2xl brightness-105 relative z-10"
+        />
+      </div>
+
+      {/* Info Area */}
+      <div className="p-6 flex flex-col flex-grow justify-between relative z-10">
+        <div>
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-[11px] font-mono text-[#FF8000] tracking-wider uppercase">
+              {product.category}
+            </span>
+          </div>
+          <h3 className="text-xl font-bold text-white group-hover:text-[#FF8000] transition-colors duration-300 mb-2 line-clamp-1">
+            {product.name}
+          </h3>
+          <p className="text-sm text-neutral-400 line-clamp-2 leading-relaxed">
+            {product.description}
+          </p>
+        </div>
+
+        <div className="mt-6 pt-4 border-t border-neutral-900 flex items-end justify-between">
+          <div>
+            {product.soon ? (
+              <span className="text-sm font-mono uppercase tracking-wider text-neutral-500">
+                Próximo lanzamiento
+              </span>
+            ) : (
+              <div className="flex flex-col">
+                {product.originalPrice && (
+                  <span className="text-xs text-neutral-500 line-through mb-0.5 font-mono">
+                    {product.originalPrice}
+                  </span>
+                )}
+                <span className="text-2xl font-bold text-white tracking-tight">
+                  {product.price}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Kinetic Diagonal Arrow Button */}
+          <div className="w-11 h-11 rounded-full bg-neutral-900 border border-neutral-800 text-white flex items-center justify-center group-hover:bg-[#FF8000] group-hover:text-black group-hover:border-[#FF8000] group-hover:shadow-[0_0_15px_rgba(255,128,0,0.35)] transition-all duration-300">
+            <ArrowUpRight
+              size={20}
+              className="transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+            />
+          </div>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
 export default function Products() {
   const [selectedCategory, setSelectedCategory] = useState("Todos");
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
+  const [allProducts, setAllProducts] = useState<Product[]>(staticProducts);
 
-  const maadProducts = products.filter(p => p.category !== "Rutas 593");
+  useEffect(() => {
+    fetch("/api/products")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data) && data.length > 0) {
+          setAllProducts(data);
+        }
+      })
+      .catch(() => {
+        // Usa staticProducts en caso de error
+      });
+  }, []);
+
+  const maadProducts = allProducts.filter(p => p.category !== "Rutas 593");
   const categories = ["Todos", ...Array.from(new Set(maadProducts.map(p => p.category)))];
 
   const filteredProducts = selectedCategory === "Todos"
@@ -73,65 +264,16 @@ export default function Products() {
           className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8"
         >
           <AnimatePresence mode="popLayout">
-            {filteredProducts.map((product) => (
-              <motion.div
-                layout
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                transition={{ duration: 0.4 }}
+            {filteredProducts.map((product, index) => (
+              <ProductCard
                 key={product.id}
+                product={product}
+                index={index}
                 onClick={() => {
                   setSelectedProduct(product);
                   setCurrentImageIndex(0);
                 }}
-                className="group bg-[#0a0a0a] border border-neutral-900 rounded-3xl overflow-hidden cursor-pointer hover:border-neutral-700 hover:shadow-2xl transition-all duration-300 flex flex-col"
-              >
-                {/* Image Area */}
-                <div className="relative w-full aspect-square bg-[#111] flex items-center justify-center p-8 overflow-hidden rounded-t-3xl">
-                  <img
-                    src={product.image}
-                    alt={product.name}
-                    className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500 ease-out drop-shadow-xl brightness-110"
-                  />
-                  
-                  {product.soon ? (
-                    <span className="absolute top-4 left-4 bg-white text-black text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider shadow-sm">
-                      Próximamente
-                    </span>
-                  ) : product.originalPrice ? (
-                    <span className="absolute top-4 left-4 bg-[#FF8000] text-black text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider shadow-[0_0_10px_rgba(255,128,0,0.3)]">
-                      {getDiscountLabel(product)}
-                    </span>
-                  ) : null}
-                </div>
-
-                {/* Info Area */}
-                <div className="p-6 flex flex-col flex-grow justify-between">
-                  <div>
-                    <h3 className="text-xl font-bold text-white mb-2 line-clamp-1">{product.name}</h3>
-                    <p className="text-sm text-neutral-400 line-clamp-2">{product.description}</p>
-                  </div>
-
-                  <div className="mt-6 flex items-end justify-between">
-                    <div>
-                      {product.soon ? (
-                        <span className="text-lg font-bold text-neutral-600">Pronto</span>
-                      ) : (
-                        <div className="flex flex-col">
-                          {product.originalPrice && (
-                            <span className="text-sm text-neutral-500 line-through mb-1">{product.originalPrice}</span>
-                          )}
-                          <span className="text-xl font-bold text-white">{product.price}</span>
-                        </div>
-                      )}
-                    </div>
-                    <button className="bg-white text-black w-10 h-10 rounded-full flex items-center justify-center group-hover:bg-[#FF8000] transition-colors duration-300 shadow-md">
-                      <ArrowRight size={20} />
-                    </button>
-                  </div>
-                </div>
-              </motion.div>
+              />
             ))}
           </AnimatePresence>
         </motion.div>
