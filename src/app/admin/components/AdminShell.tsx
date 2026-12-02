@@ -3,11 +3,21 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Boxes, PlusSquare, ArrowUpRight, LogOut, Menu, X } from "lucide-react";
+import { Boxes, PlusSquare, Warehouse, ArrowUpRight, LogOut, Menu, X } from "lucide-react";
 
-const NAV = [
+const CATALOG_NAV = [
   { href: "/admin", label: "Productos", index: "01", icon: Boxes, match: (p: string) => p === "/admin" || /^\/admin\/productos\/(?!nuevo)/.test(p) },
   { href: "/admin/productos/nuevo", label: "Nuevo producto", index: "02", icon: PlusSquare, match: (p: string) => p === "/admin/productos/nuevo" },
+];
+
+const NAV_GROUPS = [
+  { title: "Catálogo", items: CATALOG_NAV },
+  {
+    title: "Operación",
+    items: [
+      { href: "/admin/inventario", label: "Inventario", index: "03", icon: Warehouse, match: (p: string) => p.startsWith("/admin/inventario") },
+    ],
+  },
 ];
 
 export default function AdminShell({ children }: { children: React.ReactNode }) {
@@ -54,9 +64,11 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 
       {/* Navegación */}
       <nav className="flex-1 px-3 py-5" aria-label="Panel">
-        <p className="px-2 mb-2 font-mono text-[10px] uppercase tracking-[0.2em] text-neutral-600">Catálogo</p>
+        {NAV_GROUPS.map((group) => (
+        <div key={group.title} className="mb-6">
+        <p className="px-2 mb-2 font-mono text-[10px] uppercase tracking-[0.2em] text-neutral-600">{group.title}</p>
         <ul className="space-y-px">
-          {NAV.map(({ href, label, index, icon: Icon, match }) => {
+          {group.items.map(({ href, label, index, icon: Icon, match }) => {
             const active = match(pathname);
             return (
               <li key={href}>
@@ -78,6 +90,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
             );
           })}
         </ul>
+        </div>
+        ))}
       </nav>
 
       {/* Pie */}

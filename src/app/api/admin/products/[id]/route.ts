@@ -77,7 +77,13 @@ export async function DELETE(
 
   await initDb();
   const { id } = await params;
-  await db.execute({ sql: "DELETE FROM products WHERE id = ?", args: [id] });
+  await db.batch(
+    [
+      { sql: "DELETE FROM stock_movements WHERE product_id = ?", args: [id] },
+      { sql: "DELETE FROM products WHERE id = ?", args: [id] },
+    ],
+    "write"
+  );
 
   return Response.json({ ok: true });
 }
