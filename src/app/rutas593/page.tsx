@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
-import { products, Product } from "@/data/products";
+import { products as staticProducts, Product } from "@/data/products";
 import {
   ArrowLeft,
   MessageSquare,
@@ -21,8 +21,6 @@ import {
 } from "lucide-react";
 import WhatsAppBtn from "@/app/components/WhatsAppBtn";
 
-const rutasProducts = products.filter((p) => p.category === "Rutas 593");
-
 const categoryIcons: Record<string, React.ReactNode> = {
   "MAPA 3D RUTA CALLES": <Bike size={18} />,
   "MAPA 3D RUTA MONTAÑA": <Mountain size={18} />,
@@ -33,8 +31,22 @@ const categoryIcons: Record<string, React.ReactNode> = {
 };
 
 export default function Rutas593Page() {
+  const [allProducts, setAllProducts] = useState<Product[]>(staticProducts);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
+
+  useEffect(() => {
+    fetch("/api/products")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data) && data.length > 0) {
+          setAllProducts(data);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const rutasProducts = allProducts.filter((p) => p.category === "Rutas 593");
 
   const productImages = selectedProduct && selectedProduct.images && selectedProduct.images.length > 0
     ? selectedProduct.images

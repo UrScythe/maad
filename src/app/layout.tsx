@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Space_Grotesk } from "next/font/google";
 import "./globals.css";
 
@@ -7,6 +7,12 @@ const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
   weight: ["300", "400", "500", "600", "700"],
 });
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 5,
+};
 
 export const metadata: Metadata = {
   title: "MAAD | Diseño Industrial Hecho en Ecuador",
@@ -32,7 +38,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="es" className={`${spaceGrotesk.variable} scroll-smooth dark`}>
+    <html lang="es" className={`${spaceGrotesk.variable} scroll-smooth dark`} data-scroll-behavior="smooth">
       <body className="font-sans bg-black text-white antialiased selection:bg-[#FF8000] selection:text-black min-h-screen flex flex-col">
         {children}
       </body>

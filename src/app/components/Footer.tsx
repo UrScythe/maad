@@ -101,6 +101,7 @@ export default function Footer() {
           <div className="flex items-center space-x-6">
              <a href="#" className="hover:text-white transition-colors">Privacidad</a>
              <a href="#" className="hover:text-white transition-colors">Términos</a>
+             <a href="/admin" className="text-neutral-600 hover:text-[#FF8000] transition-colors">Admin</a>
              <a
                href="https://github.com"
                target="_blank"
