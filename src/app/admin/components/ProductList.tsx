@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  GripVertical, Pencil, Trash2, Plus, ExternalLink,
-  LogOut, Package, Eye, EyeOff, Loader2
-} from "lucide-react";
 import Image from "next/image";
+import {
+  GripVertical, Pencil, Trash2, Plus, Package, Loader2,
+  ChevronUp, ChevronDown, Search, Check,
+} from "lucide-react";
+import { PageHeader, StatusBadge, btnPrimary, iconBtn, inputClass } from "./ui";
 
 interface Product {
   id: string;
@@ -21,15 +23,53 @@ interface ProductListProps {
   initialProducts: Product[];
 }
 
+type SaveState = "idle" | "saving" | "saved";
+
 export default function ProductList({ initialProducts }: ProductListProps) {
   const router = useRouter();
   const [products, setProducts] = useState<Product[]>(initialProducts);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [savingOrder, setSavingOrder] = useState(false);
+  const [saveState, setSaveState] = useState<SaveState>("idle");
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<string>("all");
 
-  // Drag & Drop
-  const handleDragStart = (id: string) => setDraggingId(id);
+  const categories = useMemo(
+    () => Array.from(new Set(products.map((p) => p.category))).sort((a, b) => a.localeCompare(b)),
+    [products]
+  );
+
+  const filtering = query.trim() !== "" || category !== "all";
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return products.filter(
+      (p) =>
+        (category === "all" || p.category === category) &&
+        (!q || p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q))
+    );
+  }, [products, query, category]);
+
+  const stats = [
+    { label: "Productos", value: products.length },
+    { label: "Publicados", value: products.filter((p) => !p.soon).length },
+    { label: "Próximamente", value: products.filter((p) => p.soon).length },
+    { label: "Categorías", value: categories.length },
+  ];
+
+  // Guardar el orden
+  const persistOrder = async (list: Product[]) => {
+    setSaveState("saving");
+    await fetch("/api/admin/products", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ order: list.map((p) => p.id) }),
+    });
+    setSaveState("saved");
+    setTimeout(() => setSaveState("idle"), 1800);
+    router.refresh();
+  };
+
+  // Arrastrar y soltar (escritorio)
   const handleDragOver = (e: React.DragEvent, targetId: string) => {
     e.preventDefault();
     if (!draggingId || draggingId === targetId) return;
@@ -41,19 +81,22 @@ export default function ProductList({ initialProducts }: ProductListProps) {
     reordered.splice(to, 0, moved);
     setProducts(reordered);
   };
-  const handleDragEnd = async () => {
+  const handleDragEnd = () => {
     setDraggingId(null);
-    setSavingOrder(true);
-    await fetch("/api/admin/products", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ order: products.map((p) => p.id) }),
-    });
-    setSavingOrder(false);
-    router.refresh();
+    persistOrder(products);
   };
 
-  // Eliminar
+  // Subir / bajar con botones (móvil y teclado)
+  const move = (id: string, dir: -1 | 1) => {
+    const from = products.findIndex((p) => p.id === id);
+    const to = from + dir;
+    if (from === -1 || to < 0 || to >= products.length) return;
+    const reordered = [...products];
+    [reordered[from], reordered[to]] = [reordered[to], reordered[from]];
+    setProducts(reordered);
+    persistOrder(reordered);
+  };
+
   const handleDelete = async (id: string, name: string) => {
     if (!confirm(`¿Eliminar "${name}"? Esta acción no se puede deshacer.`)) return;
     setDeletingId(id);
@@ -63,199 +106,217 @@ export default function ProductList({ initialProducts }: ProductListProps) {
     router.refresh();
   };
 
-  // Logout
-  const handleLogout = async () => {
-    await fetch("/api/admin/auth", { method: "DELETE" });
-    router.push("/admin/login");
-  };
-
   return (
-    <div className="min-h-screen bg-[#080808]">
-      {/* Topbar */}
-      <header className="sticky top-0 z-40 bg-[#080808]/90 backdrop-blur-md border-b border-neutral-900">
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <span className="text-white text-2xl font-bauhaus lowercase">maad</span>
-            <span className="text-neutral-700 text-sm">/ Admin</span>
-          </div>
-          <div className="flex items-center gap-3">
-            {savingOrder && (
-              <span className="flex items-center gap-1.5 text-xs text-neutral-500">
-                <Loader2 size={12} className="animate-spin" />
-                Guardando orden...
-              </span>
-            )}
-            <a
-              href="/"
-              target="_blank"
-              className="flex items-center gap-1.5 text-neutral-500 hover:text-white text-xs font-medium transition-colors px-3 py-1.5 rounded-xl hover:bg-neutral-900"
-            >
-              <ExternalLink size={13} />
-              Ver sitio
-            </a>
-            <button
-              onClick={handleLogout}
-              className="flex items-center gap-1.5 text-neutral-500 hover:text-red-400 text-xs font-medium transition-colors px-3 py-1.5 rounded-xl hover:bg-red-500/10"
-            >
-              <LogOut size={13} />
-              Salir
-            </button>
-          </div>
-        </div>
-      </header>
+    <>
+      <PageHeader
+        index="01"
+        section="Catálogo"
+        title="Productos"
+        description="Lo que publiques aquí aparece en la tienda en el mismo orden."
+        actions={
+          <Link href="/admin/productos/nuevo" id="add-product-btn" className={btnPrimary}>
+            <Plus size={16} strokeWidth={2.25} />
+            Nuevo producto
+          </Link>
+        }
+      />
 
-      {/* Main */}
-      <main className="max-w-6xl mx-auto px-6 py-10">
-        {/* Stats + Add button */}
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <h1 className="text-2xl font-bold text-white">Productos</h1>
-            <p className="text-neutral-500 text-sm mt-1">
-              {products.length} producto{products.length !== 1 ? "s" : ""} · Arrastra para reordenar
-            </p>
-          </div>
-          <button
-            onClick={() => router.push("/admin/productos/nuevo")}
-            id="add-product-btn"
-            className="flex items-center gap-2 bg-[#FF8000] text-black font-bold px-5 py-2.5 rounded-2xl hover:bg-[#E67300] transition-all duration-300 shadow-[0_0_15px_rgba(255,128,0,0.2)] text-sm"
+      {/* Lectura de cifras */}
+      <dl className="grid grid-cols-2 sm:grid-cols-4 border border-neutral-900 rounded-[3px] bg-[#0b0b0b] mb-8">
+        {stats.map((s, i) => (
+          <div
+            key={s.label}
+            className={`px-5 py-4 ${i % 2 === 1 ? "border-l" : ""} ${i >= 2 ? "border-t sm:border-t-0" : ""} ${
+              i === 2 ? "sm:border-l" : ""
+            } border-neutral-900`}
           >
-            <Plus size={16} />
-            Nuevo Producto
-          </button>
-        </div>
+            <dt className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-neutral-500">{s.label}</dt>
+            <dd className="mt-2 font-mono text-[28px] leading-none text-white tabular-nums">
+              {String(s.value).padStart(2, "0")}
+            </dd>
+          </div>
+        ))}
+      </dl>
 
-        {/* Stats cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-10">
-          {[
-            {
-              label: "Total",
-              value: products.length,
-              icon: Package,
-              color: "text-white",
-            },
-            {
-              label: "Activos",
-              value: products.filter((p) => !p.soon).length,
-              icon: Eye,
-              color: "text-emerald-400",
-            },
-            {
-              label: "Próximamente",
-              value: products.filter((p) => p.soon).length,
-              icon: EyeOff,
-              color: "text-yellow-400",
-            },
-            {
-              label: "Categorías",
-              value: new Set(products.map((p) => p.category)).size,
-              icon: Package,
-              color: "text-[#FF8000]",
-            },
-          ].map((stat) => (
-            <div
-              key={stat.label}
-              className="bg-[#111] border border-neutral-900 rounded-2xl p-5"
-            >
-              <p className="text-neutral-500 text-xs font-medium uppercase tracking-widest mb-2">
-                {stat.label}
-              </p>
-              <p className={`text-3xl font-bold ${stat.color}`}>{stat.value}</p>
+      {products.length === 0 ? (
+        <div className="border border-dashed border-neutral-800 rounded-[3px] py-20 px-6 text-center">
+          <Package size={28} strokeWidth={1.5} className="text-neutral-600 mx-auto mb-4" />
+          <p className="text-white font-medium">Todavía no hay productos</p>
+          <p className="text-neutral-500 text-sm mt-1 mb-6">Publica el primero y aparecerá en la tienda.</p>
+          <Link href="/admin/productos/nuevo" className={btnPrimary}>
+            <Plus size={16} /> Agregar producto
+          </Link>
+        </div>
+      ) : (
+        <>
+          {/* Barra de herramientas */}
+          <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between mb-3">
+            <div className="relative xl:w-72">
+              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-600 pointer-events-none" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Buscar por nombre o categoría"
+                aria-label="Buscar productos"
+                className={`${inputClass} pl-9 py-2 text-sm`}
+              />
             </div>
-          ))}
-        </div>
-
-        {/* Product list */}
-        {products.length === 0 ? (
-          <div className="text-center py-20 bg-[#111] border border-neutral-900 rounded-3xl">
-            <Package size={40} className="text-neutral-700 mx-auto mb-4" />
-            <p className="text-neutral-400 font-medium mb-2">No hay productos aún</p>
-            <p className="text-neutral-600 text-sm mb-6">Agrega tu primer producto</p>
-            <button
-              onClick={() => router.push("/admin/productos/nuevo")}
-              className="bg-[#FF8000] text-black font-bold px-6 py-3 rounded-2xl hover:bg-[#E67300] transition-colors text-sm"
-            >
-              Agregar Producto
-            </button>
+            <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-4 px-4 xl:mx-0 xl:px-0" role="group" aria-label="Filtrar por categoría">
+              {["all", ...categories].map((c) => {
+                const active = category === c;
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setCategory(c)}
+                    aria-pressed={active}
+                    className={`shrink-0 px-3 py-1.5 rounded-[3px] border text-xs transition-colors ${
+                      active
+                        ? "border-neutral-500 bg-neutral-900 text-white"
+                        : "border-neutral-900 text-neutral-500 hover:text-neutral-200 hover:border-neutral-700"
+                    }`}
+                  >
+                    {c === "all" ? "Todas" : c}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        ) : (
-          <div className="space-y-3">
-            {products.map((product) => (
-              <div
-                key={product.id}
-                draggable
-                onDragStart={() => handleDragStart(product.id)}
-                onDragOver={(e) => handleDragOver(e, product.id)}
-                onDragEnd={handleDragEnd}
-                className={`group flex items-center gap-4 bg-[#111] border rounded-2xl px-4 py-3 transition-all duration-200 ${
-                  draggingId === product.id
-                    ? "border-[#FF8000]/50 shadow-[0_0_20px_rgba(255,128,0,0.1)] opacity-50 scale-[1.01]"
-                    : "border-neutral-900 hover:border-neutral-700"
-                }`}
-              >
-                {/* Drag handle */}
-                <div className="cursor-grab active:cursor-grabbing text-neutral-700 group-hover:text-neutral-500 transition-colors shrink-0">
-                  <GripVertical size={20} />
-                </div>
 
-                {/* Thumbnail */}
-                <div className="w-12 h-12 shrink-0 bg-[#0a0a0a] rounded-xl overflow-hidden border border-neutral-800 flex items-center justify-center">
-                  {product.image ? (
-                    <Image
-                      src={product.image}
-                      alt={product.name}
-                      width={48}
-                      height={48}
-                      className="object-cover w-full h-full"
-                    />
-                  ) : (
-                    <Package size={18} className="text-neutral-700" />
-                  )}
-                </div>
+          {/* Tabla */}
+          <div className="border border-neutral-900 rounded-[3px] bg-[#0b0b0b] overflow-hidden">
+            <div className="hidden xl:grid grid-cols-[28px_36px_48px_minmax(0,1fr)_120px_130px_136px] items-center gap-3 px-3 h-10 border-b border-neutral-900 font-mono text-[10.5px] uppercase tracking-[0.14em] text-neutral-600">
+              <span />
+              <span>N.º</span>
+              <span />
+              <span>Producto</span>
+              <span>Precio</span>
+              <span>Estado</span>
+              <span className="flex items-center justify-end gap-1.5 normal-case tracking-normal">
+                {saveState === "saving" && (<><Loader2 size={11} className="animate-spin" /> Guardando</>)}
+                {saveState === "saved" && (<><Check size={11} className="text-emerald-400" /> Orden guardado</>)}
+              </span>
+            </div>
 
-                {/* Info */}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <p className="text-white font-semibold text-sm truncate">
-                      {product.name}
-                    </p>
-                    {product.soon && (
-                      <span className="shrink-0 text-[9px] font-bold bg-white/10 text-white px-2 py-0.5 rounded-full uppercase">
-                        Próximamente
+            {visible.length === 0 ? (
+              <p className="px-5 py-12 text-center text-sm text-neutral-500">
+                Ningún producto coincide con el filtro.
+              </p>
+            ) : (
+              <ul>
+                {visible.map((product, i) => {
+                  const position = products.findIndex((p) => p.id === product.id);
+                  return (
+                    <li
+                      key={product.id}
+                      draggable={!filtering}
+                      onDragStart={() => setDraggingId(product.id)}
+                      onDragOver={(e) => handleDragOver(e, product.id)}
+                      onDragEnd={handleDragEnd}
+                      style={{ animationDelay: `${Math.min(i, 12) * 25}ms` }}
+                      className={`admin-rise group grid grid-cols-[48px_minmax(0,1fr)_auto] xl:grid-cols-[28px_36px_48px_minmax(0,1fr)_120px_130px_136px] items-center gap-3 px-3 py-3 xl:py-2.5 border-b border-neutral-900 last:border-b-0 transition-colors ${
+                        draggingId === product.id ? "bg-[#FF8000]/[0.06] outline outline-1 outline-[#FF8000]/40" : "hover:bg-white/[0.02]"
+                      }`}
+                    >
+                      <span
+                        className={`hidden xl:flex justify-center text-neutral-700 ${
+                          filtering ? "opacity-30" : "cursor-grab active:cursor-grabbing group-hover:text-neutral-400"
+                        }`}
+                        title={filtering ? "Quita el filtro para reordenar" : "Arrastra para reordenar"}
+                        aria-hidden
+                      >
+                        <GripVertical size={16} />
                       </span>
-                    )}
-                  </div>
-                  <p className="text-neutral-500 text-xs mt-0.5">
-                    {product.category} · {product.price}
-                  </p>
-                </div>
 
-                {/* Actions */}
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    onClick={() => router.push(`/admin/productos/${product.id}`)}
-                    className="w-8 h-8 bg-[#1a1a1a] border border-neutral-800 rounded-xl flex items-center justify-center text-neutral-400 hover:text-white hover:border-neutral-600 transition-all"
-                    title="Editar"
-                  >
-                    <Pencil size={13} />
-                  </button>
-                  <button
-                    onClick={() => handleDelete(product.id, product.name)}
-                    disabled={deletingId === product.id}
-                    className="w-8 h-8 bg-red-500/10 border border-red-500/20 rounded-xl flex items-center justify-center text-red-400 hover:bg-red-500/20 transition-all disabled:opacity-50"
-                    title="Eliminar"
-                  >
-                    {deletingId === product.id ? (
-                      <Loader2 size={13} className="animate-spin" />
-                    ) : (
-                      <Trash2 size={13} />
-                    )}
-                  </button>
-                </div>
-              </div>
-            ))}
+                      <span className="hidden xl:block font-mono text-xs text-neutral-600 tabular-nums">
+                        {String(position + 1).padStart(2, "0")}
+                      </span>
+
+                      <div className="relative w-12 h-12 xl:w-11 xl:h-11 bg-black border border-neutral-800 rounded-[2px] overflow-hidden flex items-center justify-center">
+                        {product.image ? (
+                          <Image src={product.image} alt="" fill sizes="48px" className="object-cover" />
+                        ) : (
+                          <Package size={16} className="text-neutral-700" />
+                        )}
+                      </div>
+
+                      <div className="min-w-0">
+                        <Link
+                          href={`/admin/productos/${product.id}`}
+                          className="block text-[15px] text-white font-medium truncate hover:text-[#FF8000] transition-colors"
+                        >
+                          {product.name}
+                        </Link>
+                        <p className="text-xs text-neutral-500 truncate mt-0.5">
+                          {product.category}
+                          {!product.soon && (<span className="xl:hidden"> · <span className="font-mono text-neutral-300">{product.price}</span></span>)}
+                        </p>
+                        <div className="xl:hidden mt-1.5"><StatusBadge soon={product.soon} /></div>
+                      </div>
+
+                      <span className="hidden xl:block font-mono text-sm text-neutral-200 tabular-nums truncate">
+                        {product.soon ? <span className="text-neutral-600">—</span> : product.price}
+                      </span>
+
+                      <span className="hidden xl:block"><StatusBadge soon={product.soon} /></span>
+
+                      <div className="flex items-center justify-end gap-0.5">
+                        <div className="flex flex-col xl:flex-row">
+                          <button
+                            type="button"
+                            onClick={() => move(product.id, -1)}
+                            disabled={filtering || position === 0}
+                            className={iconBtn}
+                            aria-label={`Subir ${product.name}`}
+                            title="Subir"
+                          >
+                            <ChevronUp size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => move(product.id, 1)}
+                            disabled={filtering || position === products.length - 1}
+                            className={iconBtn}
+                            aria-label={`Bajar ${product.name}`}
+                            title="Bajar"
+                          >
+                            <ChevronDown size={15} />
+                          </button>
+                        </div>
+                        <Link
+                          href={`/admin/productos/${product.id}`}
+                          className={iconBtn}
+                          aria-label={`Editar ${product.name}`}
+                          title="Editar"
+                        >
+                          <Pencil size={14} />
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(product.id, product.name)}
+                          disabled={deletingId === product.id}
+                          className={`${iconBtn} hover:!text-red-300 hover:!border-red-500/30 hover:!bg-red-500/5`}
+                          aria-label={`Eliminar ${product.name}`}
+                          title="Eliminar"
+                        >
+                          {deletingId === product.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </div>
-        )}
-      </main>
-    </div>
+
+          <p className="mt-3 font-mono text-[10.5px] text-neutral-600">
+            {filtering
+              ? `${visible.length} de ${products.length} · quita el filtro para cambiar el orden`
+              : "Arrastra las filas o usa las flechas para cambiar el orden en la tienda"}
+          </p>
+        </>
+      )}
+    </>
   );
 }
